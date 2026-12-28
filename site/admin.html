@@ -334,6 +334,7 @@ function setReviewButtons(enabled){
 async function runReview(kind){
   const code=$('adcode').value.trim();
   const label=kind==='food'?'美食':'景点';
+  const type=kind==='food'?'food':'attraction';
 
   const list=kind==='food'
     ?(candidateData?.foodCandidates||[])
@@ -344,42 +345,110 @@ async function runReview(kind){
     return null;
   }
 
-  let reviewId='';
   const total=list.length;
+  const jobId='ai-review-'+crypto.randomUUID();
 
   show('reviewStatus',
-    `正在审核${label}：共 ${total} 条，每批最多8条。请保持页面打开。`
+    `正在启动${label}后台审核：共 ${total} 条。\n`+
+    `任务编号：${jobId}\n`+
+    `每条资料单独处理，进度会自动保存。`
   );
 
-  for(let offset=0;offset<total;offset+=8){
-    const body={
-      adcode:code,
-      type:kind==='food'?'food':'attraction',
-      offset
-    };
+  for(let index=0;index<total;index++){
 
-    if(reviewId)body.reviewId=reviewId;
+    // 提交一条后台审核任务
+    const response=await fetch(
+      '/.netlify/functions/ai-review-background',
+      {
+        method:'POST',
+        headers:headers(),
+        body:JSON.stringify({
+          jobId,
+          adcode:code,
+          type,
+          index
+        })
+      }
+    );
 
-    const result=await api('/api/admin/ai-review',{
-      method:'POST',
-      body:JSON.stringify(body)
-    });
+    if(!response.ok){
+      let errorData={};
+      try{errorData=await response.json();}catch{}
+      throw new Error(
+        errorData.error||`后台任务提交失败：HTTP ${response.status}`
+      );
+    }
 
-    reviewId=result.reviewId||reviewId;
+    // 等待当前这一条处理完成
+    let completed=false;
+    let latest=null;
+
+    for(let attempt=0;attempt<240;attempt++){
+      await new Promise(resolve=>setTimeout(resolve,2000));
+
+     try{
+  latest=await api(
+    '/api/admin/job?jobId='+encodeURIComponent(jobId)
+  );
+}catch(e){
+  if(
+    e.message.includes('HTTP 404')||
+    e.message.includes('任务不存在')
+  ){
+    continue;
+  }
+  throw e;
+}
+
+      if(latest.stepStatus==='error'){
+        throw new Error(
+          latest.lastError||'后台审核任务执行失败'
+        );
+      }
+
+      if(
+        Number(latest.lastCompletedIndex)===index
+      ){
+        completed=true;
+        break;
+      }
+
+      if(
+        latest.status==='completed'||
+        latest.status==='completed_with_errors'
+      ){
+        completed=true;
+        break;
+      }
+    }
+
+    if(!completed){
+      throw new Error(
+        `第 ${index+1} 条资料等待超时。任务进度已保存，可以重新点击审核按钮继续。`
+      );
+    }
+
+    const summary=latest.summary||{};
 
     show('reviewStatus',
-      `${label}审核进度：${Math.min(offset+result.batchCount,total)}/${total}\n`+
-      `AI自动建议通过：${result.summary?.autoApprove??0}\n`+
-      `需要人工复核：${result.summary?.manual??0}\n`+
-      `拒绝：${result.summary?.reject??0}`
+      `${label}后台审核进度：${index+1}/${total}\n`+
+      `已成功审核：${latest.reviewedCount||0} 条\n`+
+      `AI建议通过：${summary.autoApprove||0} 条\n`+
+      `需要人工复核：${summary.manual||0} 条\n`+
+      `AI建议拒绝：${summary.reject||0} 条\n`+
+      `失败记录：${latest.failed?.length||0} 条\n`+
+      `当前任务：${jobId}`
     );
   }
 
+  // 读取最终保存的审核结果
   const saved=await api(
-    `/api/admin/ai-review?adcode=${encodeURIComponent(code)}&type=${kind==='food'?'food':'attraction'}`
+    `/api/admin/ai-review?adcode=${encodeURIComponent(code)}&type=${type}`
   );
 
-  const mapped=(saved.items||[]).map(x=>makeReviewItem(x,kind));
+  const mapped=(saved.items||[]).map(
+    x=>makeReviewItem(x,kind)
+  );
 
   if(kind==='food'){
     foodReview=saved;
@@ -391,9 +460,23 @@ async function runReview(kind){
     renderList('site');
   }
 
+  const failed=total-mapped.length;
+
+  show('reviewStatus',
+    `${label}审核处理结束。\n`+
+    `候选资料：${total} 条\n`+
+    `已成功审核：${mapped.length} 条\n`+
+    `未成功审核：${failed} 条\n`+
+    `AI建议通过：${saved.summary?.autoApprove||0} 条\n`+
+    `需要人工复核：${saved.summary?.manual||0} 条\n`+
+    `AI建议拒绝：${saved.summary?.reject||0} 条\n\n`+
+    (failed>0
+      ?'有失败记录。再次点击对应审核按钮，可以重试未成功的记录。'
+      :'全部候选资料均已完成 AI 审核。')
+  );
+
   return saved;
 }
-
 $('health').onclick=async()=>{
   try{
     show('topstatus',await fetch('/api/health').then(r=>r.json()));
