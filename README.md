@@ -1,6 +1,6 @@
 # 中国随机旅行目的地 v5（Netlify 数据库版）
 
-本版本面向 Netlify 部署：静态转盘网页 + Netlify Functions + Netlify Blobs 持久化资料库。高德 Web 服务 Key 只存在服务端环境变量中。全国区县数据按六位 `adcode` 区分，区县/乡镇抽取不再用市级或省级内容冒充当地专属推荐。
+本版本面向 Netlify 部署：静态转盘网页 + Netlify Functions + Netlify Blobs 持久化资料库。高德 Web 服务 Key 只存在服务端环境变量中。行政区推荐按三级行政层级处理：市级抽取只使用本市资料；县区及乡镇抽取优先使用所属区县资料，区县资料缺失时明确回退至所属市级资料；不使用省级资料替代当地推荐。服务器已审核的区县资料优先展示。
 
 ## 目录结构
 
@@ -36,9 +36,9 @@
 3. 在“批量采集”区域粘贴区县六位 `adcode`，每行一个，每批最多25个。建议先用5个区县测试。
 4. 点击“开始后台采集”。任务在 Netlify Background Function 中运行；页面会显示任务进度和失败区县。
 5. 采集完成后，在“查看候选资料”区域输入 adcode。候选项包含名称、地址、区县编码、类型、地图评分/标签等（以高德返回字段为准）。
-6. 对每条美食、景点进一步查证，并为正式推荐补充可靠来源名称和 HTTPS 来源链接。地方文旅部门、景区官网、非遗名录、地方媒体等优先；高德 POI 只作为地点和商户线索。
+6. 对每条美食、景点进一步核实名称、实际位置、行政区归属和推荐价值。地方文旅部门、景区官网、非遗名录及可靠地方媒体等可作为审核参考。高德 POI 主要用于地点和商户线索，评分不等于地方特色证明。来源链接可以作为内部审核参考，但不是发布必填字段。
 7. 在“审核并发布”区域，为该区县分别填写至少3条美食和3条景点，点击发布。正式记录会写入 Netlify Blobs 的 `approved/{adcode}`。
-8. 转盘抽中县区或乡镇时，按所属县区 adcode 读取已审核资料；未审核时明确显示暂无区县专属资料，不会用市级或省级推荐填充。市级抽取仍使用网站内已有的市级精选资料。
+8. 市级抽取只读取本市资料。县区抽取使用自身六位 adcode；乡镇抽取通过行政区数据中的 `parentCode` 找到所属县区，再读取该县区的六位 adcode。县区或乡镇没有已审核的区县资料时，前台优先使用本地所属区县资料；没有区县资料时明确标注回退到所属市级资料。若市级也没有资料，则显示待补充，不编造内容。绝不回退到省级资料。
 
 ## 四、接口
 
@@ -56,23 +56,58 @@
 }
 ```
 
-- `POST /api/admin/approve`：审核后发布。每条美食/景点必须包含 `name`、`source`、`sourceUrl`，且 `sourceUrl` 必须是 HTTPS 链接；每类至少3条。
+- `POST /api/admin/approve`：审核后发布。美食和景点每类至少3条。每条记录使用以下字段：
+  - `name`：名称，必填。
+  - `category`：类别，可选。
+  - `description`：介绍，可选。
+  - `address`：地址，可选。
+  - `rating`：评分，可选。
+  - `recommendationType`：推荐性质，可选，例如当地特色、普通餐饮体验。
+  - `note`：审核备注，可选。
+
+  `source` 和 `sourceUrl` 不再是发布必填字段。
 
 ```json
 {
   "adcode": "330106",
   "districtName": "西湖区",
   "cityName": "杭州市",
-  "verificationNote": "已核实区县归属、代表性和来源链接",
+  "verificationNote": "已核实名称、位置、区县归属及推荐价值",
   "foods": [
-    {"name":"经核实的当地美食1","source":"地方文旅部门","sourceUrl":"https://example.org/food1"},
-    {"name":"经核实的当地美食2","source":"非遗名录","sourceUrl":"https://example.org/food2"},
-    {"name":"经核实的当地美食3","source":"地方媒体","sourceUrl":"https://example.org/food3"}
+    {
+      "name": "经核实的当地美食1",
+      "category": "地方小吃",
+      "description": "美食介绍",
+      "address": "实际地址",
+      "rating": null,
+      "recommendationType": "当地特色",
+      "note": "审核备注"
+    },
+    {
+      "name": "经核实的当地美食2",
+      "category": "面食",
+      "recommendationType": "普通餐饮体验"
+    },
+    {
+      "name": "经核实的当地美食3",
+      "category": "地方小吃"
+    }
   ],
   "sites": [
-    {"name":"区内景点1","source":"景区官网","sourceUrl":"https://example.org/site1"},
-    {"name":"区内景点2","source":"地方文旅部门","sourceUrl":"https://example.org/site2"},
-    {"name":"区内景点3","source":"官方介绍","sourceUrl":"https://example.org/site3"}
+    {
+      "name": "区内景点1",
+      "category": "历史文化",
+      "address": "实际地址",
+      "description": "景点介绍"
+    },
+    {
+      "name": "区内景点2",
+      "category": "自然景观"
+    },
+    {
+      "name": "区内景点3",
+      "category": "文化体验"
+    }
   ]
 }
 ```
