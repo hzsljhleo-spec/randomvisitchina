@@ -423,10 +423,247 @@ function filtered(){let mode=$('mode').value,g=$('geo').value;if(mode==='food')r
 function updatePool(){let base=filtered();pool=base.filter(x=>!($('avoid').checked&&history.some(h=>h.key===(x.code||x.name))));$('pool').textContent=pool.length.toLocaleString()+( $('mode').value==='admin'?' 个行政区':$('mode').value==='food'?' 个美食目的地':' 个旅行灵感')+' 可供抽取';$('spin').disabled=!pool.length||busy}
 function render(){let arr=tab==='history'?history:filtered().filter(x=>(tab==='all'||($('mode').value==='admin'?String(x.level)===tab:true))&&((nm(x)+' '+(x.pinyin||'')+' '+(x.code||'')+' '+(x.city||'')+' '+(x.region||'')+' '+(x.detail||'')+' '+path(x)).toLowerCase().includes($('search').value.trim().toLowerCase())));let pages=Math.max(1,Math.ceil(arr.length/PAGE));page=Math.min(page,pages-1);$('matches').textContent=arr.length.toLocaleString()+' 条结果';$('pageinfo').textContent=`第 ${page+1} / ${pages}`;$('prev').disabled=page===0;$('next').disabled=page>=pages-1;$('entries').innerHTML='';arr.slice(page*PAGE,(page+1)*PAGE).forEach(x=>{let d=document.createElement('div');d.className='entry';let b=document.createElement('b');b.textContent=x.name||nm(x);let s=document.createElement('small');s.textContent=x.kind?(x.kind==='site'?'旅游景点 · ':x.kind==='food'?'美食目的地 · ':'文化体验 · ')+x.tag+' · '+path(x):(x.level===1?'市级行政区 · ':x.level===2?'县区级行政区 · ':'乡镇级行政区 · ')+path(x);if(x.detail){let q=document.createElement('small');q.textContent=x.detail;d.append(b,s,q)}else d.append(b,s);$('entries').append(d)});if(!arr.length)$('entries').textContent='没有找到匹配结果。'}
 function renderHistory(){$('history').innerHTML='';if(!history.length){$('history').textContent='还没有抽取记录。';return}history.slice(0,20).forEach(x=>{let d=document.createElement('div');d.className='entry';let b=document.createElement('b');b.textContent=x.name;let s=document.createElement('small');s.textContent=x.path+(x.detail?' · '+x.detail:'');d.append(b,s);$('history').append(d)})}
-function renderRecommendations(win){const box=$('recommendations');box.innerHTML='';const title=document.createElement('h3');title.textContent=win.kind==='food'?'这趟可以去哪里吃？':'到这里可以吃什么、玩什么？';box.append(title);const grid=document.createElement('div');grid.className='local-grid';const makePanel=(heading,items)=>{const panel=document.createElement('section');panel.className='local-panel';const h=document.createElement('h3');h.textContent=heading;const ul=document.createElement('ul');items.forEach(name=>{const li=document.createElement('li');li.textContent=name;ul.append(li)});panel.append(h,ul);return panel};if(win.kind==='food'){grid.append(makePanel('🍲 推荐美食', [win.name+'（'+win.tag+'）',win.detail]));grid.append(makePanel('📍 推荐目的地', [win.city,win.region+'代表性美食地区']));box.append(grid);const note=document.createElement('div');note.className='local-note';note.textContent='美食目的地为风味灵感推荐，具体餐馆、营业时间及口味请出行前确认。';box.append(note);return;}if(win.kind){const nearby=travelItems.filter(x=>x.kind==='site'&&x.region===win.region).slice(0,2);grid.append(makePanel('📍 景点／体验', [win.name,...nearby.map(x=>x.name)]));grid.append(makePanel('🍜 当地美食', (localGuide[win.region]||{foods:['当地特色小吃','当地传统菜肴']}).foods.slice(0,2)));box.append(grid);return;}const info=localInfoFor(win);const levelLabel=info.scope?`${info.scope} · ${info.sourceName}`:'暂无市级或区县级资料';const foodItems=info.hasFoods?info.foods:['暂无已整理的区县专属美食资料'];const siteItems=info.hasSites?info.sites:['暂无已整理的区县专属景点资料'];grid.append(makePanel('🍜 当地美食推荐（'+levelLabel+'）',foodItems),makePanel('📍 当地景点推荐（'+levelLabel+'）',siteItems));box.append(grid);const note=document.createElement('div');note.className='local-note';note.textContent=`抽中行政区：${info.selected}。推荐来源：${levelLabel}。区县及乡镇抽取只使用所属区县专属资料；市级抽取只使用本市资料。不会用市级或省级内容冒充区县推荐。${(!info.hasFoods||!info.hasSites)?' 当前对应类别资料尚未补齐，需继续完善数据库。':''}`;box.append(note);
- // Optional server-side, adcode-matched county recommendations. Only approved records replace the local sample display.
- if(!win.kind&&win.code&&Number(win.level)>=2){const adcode=String(win.code).slice(0,6);fetch('/api/recommendations?adcode='+encodeURIComponent(adcode)).then(r=>r.ok?r.json():null).then(rec=>{if(!rec||!rec.approved)return;const current=$('recommendations');if(!current||!current.isConnected)return;const panels=current.querySelectorAll('.local-panel');if(panels.length<2)return;const renderList=(panel,items)=>{const ul=panel.querySelector('ul');if(!ul)return;ul.innerHTML='';items.forEach(item=>{const li=document.createElement('li');li.textContent=typeof item==='string'?item:(item.name||'');if(item&&typeof item==='object'&&item.source){const small=document.createElement('small');small.textContent=' · 来源：'+item.source;if(item.sourceUrl&&/^https:\/\//i.test(item.sourceUrl)){const a=document.createElement('a');a.href=item.sourceUrl;a.target='_blank';a.rel='noopener noreferrer';a.textContent='查看来源';a.style.marginLeft='6px';small.append(a)}li.append(small)}ul.append(li)})};const label='区县级推荐 · '+(rec.districtName||info.county||info.selected);panels[0].querySelector('h3').textContent='🍜 当地美食推荐（'+label+'）';panels[1].querySelector('h3').textContent='📍 当地景点推荐（'+label+'）';renderList(panels[0],rec.foods||[]);renderList(panels[1],rec.sites||[]);const n=current.querySelector('.local-note');if(n)n.textContent='已加载服务器审核的区县专属资料。资料核实时间：'+(rec.verifiedAt||'未注明')+'。'+(rec.verificationNote||'');}).catch(()=>{});}
+
+function renderRecommendations(win) {
+  const box = $('recommendations');
+  box.innerHTML = '';
+
+  const title = document.createElement('h3');
+  title.textContent = win.kind === 'food'
+    ? '这趟可以去哪里吃？'
+    : '到这里可以吃什么、玩什么？';
+  box.append(title);
+
+  const grid = document.createElement('div');
+  grid.className = 'local-grid';
+
+  const makePanel = (heading, items) => {
+    const panel = document.createElement('section');
+    panel.className = 'local-panel';
+
+    const h = document.createElement('h3');
+    h.textContent = heading;
+
+    const ul = document.createElement('ul');
+
+    items.forEach(item => {
+      const li = document.createElement('li');
+      li.textContent = item;
+      ul.append(li);
+    });
+
+    panel.append(h, ul);
+    return panel;
+  };
+
+  // 美食目的地
+  if (win.kind === 'food') {
+    grid.append(
+      makePanel('🍲 推荐美食', [
+        win.name + '（' + win.tag + '）',
+        win.detail
+      ]),
+      makePanel('📍 推荐目的地', [
+        win.city,
+        win.region + '代表性美食地区'
+      ])
+    );
+
+    box.append(grid);
+
+    const note = document.createElement('div');
+    note.className = 'local-note';
+    note.textContent =
+      '美食目的地为风味灵感推荐，具体餐馆、营业时间及口味请出行前确认。';
+    box.append(note);
+    return;
+  }
+
+  // 景点与文化体验
+  if (win.kind) {
+    const nearby = travelItems
+      .filter(x => x.kind === 'site' && x.region === win.region)
+      .slice(0, 2);
+
+    grid.append(
+      makePanel('📍 景点／体验', [
+        win.name,
+        ...nearby.map(x => x.name)
+      ]),
+      makePanel(
+        '🍜 当地美食',
+        (localGuide[win.region] || {
+          foods: ['当地特色小吃', '当地传统菜肴']
+        }).foods.slice(0, 2)
+      )
+    );
+
+    box.append(grid);
+    return;
+  }
+
+  // 行政区：先使用本地资料，按既定规则回退
+  const info = localInfoFor(win);
+
+  const levelLabel = info.scope
+    ? `${info.scope} · ${info.sourceName}`
+    : '暂无市级或区县级资料';
+
+  const foodItems = info.hasFoods
+    ? info.foods
+    : ['暂无已整理的美食资料'];
+
+  const siteItems = info.hasSites
+    ? info.sites
+    : ['暂无已整理的景点资料'];
+
+  grid.append(
+    makePanel('🍜 当地美食推荐（' + levelLabel + '）', foodItems),
+    makePanel('📍 当地景点推荐（' + levelLabel + '）', siteItems)
+  );
+
+  box.append(grid);
+
+  const note = document.createElement('div');
+  note.className = 'local-note';
+  note.textContent =
+    `抽中行政区：${info.selected}。推荐来源：${levelLabel}。` +
+    '县区及乡镇优先使用所属区县资料，缺失时明确回退至所属市级资料；' +
+    '市级抽取只使用本市资料，不使用省级资料。' +
+    ((!info.hasFoods || !info.hasSites)
+      ? ' 当前对应类别资料尚未补齐。'
+      : '');
+
+  box.append(note);
+
+  // 通过 parentCode 找到所属县区，不再截取乡镇代码的前六位
+  let countyNode = win;
+  let guard = 0;
+
+  while (
+    countyNode &&
+    Number(countyNode.level) !== 2 &&
+    guard++ < 8
+  ) {
+    countyNode = countyNode.parentCode
+      ? byCode.get(String(countyNode.parentCode))
+      : null;
+  }
+
+  if (!countyNode || Number(countyNode.level) !== 2) return;
+
+  const adcode = String(countyNode.code);
+
+  fetch('/api/recommendations?adcode=' + encodeURIComponent(adcode))
+    .then(response => response.ok ? response.json() : null)
+    .then(rec => {
+      if (!rec || !rec.approved) return;
+
+      // 防止较早一次抽取的请求覆盖新一次抽取的结果
+      if (
+        !chosen ||
+        String(chosen.code) !== String(win.code)
+      ) return;
+
+      const current = $('recommendations');
+      if (!current || !current.isConnected) return;
+
+      const panels = current.querySelectorAll('.local-panel');
+      if (panels.length < 2) return;
+
+      // 展示审核资料的新字段，不再依赖 source/sourceUrl
+      const renderApprovedList = (panel, items) => {
+        const ul = panel.querySelector('ul');
+        if (!ul) return;
+
+        ul.innerHTML = '';
+
+        if (!Array.isArray(items) || !items.length) {
+          const li = document.createElement('li');
+          li.textContent = '暂无已审核资料';
+          ul.append(li);
+          return;
+        }
+
+        items.forEach(item => {
+          const data = typeof item === 'string'
+            ? { name: item }
+            : (item || {});
+
+          const li = document.createElement('li');
+
+          const name = document.createElement('b');
+          name.textContent = data.name || '未命名项目';
+          li.append(name);
+
+          const details = [];
+
+          if (data.category) {
+            details.push('类别：' + data.category);
+          }
+
+          if (data.recommendationType) {
+            details.push('推荐性质：' + data.recommendationType);
+          }
+
+          if (data.address) {
+            details.push('位置：' + data.address);
+          }
+
+          if (
+            data.rating !== null &&
+            data.rating !== undefined &&
+            data.rating !== ''
+          ) {
+            details.push('评分：' + data.rating);
+          }
+
+          if (data.description) {
+            details.push(data.description);
+          }
+
+          if (data.note) {
+            details.push('审核备注：' + data.note);
+          }
+
+          if (details.length) {
+            const small = document.createElement('small');
+            small.textContent = details.join('；');
+            li.append(small);
+          }
+
+          ul.append(li);
+        });
+      };
+
+      const districtName =
+        rec.districtName || nm(countyNode);
+
+      const label = '区县级审核推荐 · ' + districtName;
+
+      panels[0].querySelector('h3').textContent =
+        '🍜 当地美食推荐（' + label + '）';
+
+      panels[1].querySelector('h3').textContent =
+        '📍 当地景点推荐（' + label + '）';
+
+      renderApprovedList(panels[0], rec.foods);
+      renderApprovedList(panels[1], rec.sites);
+
+      const currentNote = current.querySelector('.local-note');
+
+      if (currentNote) {
+        currentNote.textContent =
+          '已加载服务器审核的区县专属资料。' +
+          '资料核实时间：' + (rec.verifiedAt || '未注明') + '。' +
+          (rec.verificationNote || '');
+      }
+    })
+    .catch(error => {
+      console.warn('读取区县审核资料失败：', error);
+    });
 }
+
 function spin(){if(busy||!pool.length)return;busy=true;$('spin').disabled=true;$('spin').textContent='🌀 正在旋转…';$('result').hidden=true;let win=pool[Math.floor(Math.random()*pool.length)];let angle=Math.random()*360+360*7;$('wheel').style.transition='none';$('wheel').style.transform='rotate(0deg)';$('wheel').offsetWidth;$('wheel').style.transition='transform 5s cubic-bezier(.12,.72,.12,1)';$('wheel').style.transform=`rotate(${angle}deg)`;setTimeout(()=>{busy=false;chosen=win;$('spin').textContent='🎲 再抽一次';$('result').hidden=false;$('resultname').textContent=win.name||nm(win);$('resultpath').textContent=path(win)+(win.detail?' · '+win.detail:'');renderRecommendations(win);$('result').scrollIntoView({behavior:'smooth',block:'start'});history.unshift({key:win.code||win.name,code:win.code,name:win.name||nm(win),path:path(win),detail:win.detail||''});renderHistory();updatePool();render();$('wheelhint').textContent='抽取完成！再转一次，发现下一段旅程。'},5100)}
 async function load(){let body=null,last;for(const u of srcs){try{let r=await fetch(u);if(!r.ok)throw Error('HTTP '+r.status);body=await r.text();if(body.length<10000)throw Error('Dataset response was unexpectedly small');break}catch(e){last=e}}if(!body)throw last||Error('Could not fetch data');let all=body.split(/\r?\n/).filter(Boolean).map(s=>JSON.parse(s));byCode=new Map(all.map(x=>[String(x.code),x]));data=all.filter(x=>x.level===1||x.level===2||x.level===3);$('total').textContent=data.length.toLocaleString();$('counties').textContent=data.filter(x=>x.level===2).length.toLocaleString();$('towns').textContent=data.filter(x=>x.level===3).length.toLocaleString();$('status').textContent='行政区数据库加载成功 ✓';$('wheelhint').textContent='已准备就绪，点击按钮开始抽取';$('export').disabled=false;updatePool();render()}
 $('spin').onclick=spin;['type','geo','avoid','mode','foodtype'].forEach(id=>$(id).onchange=()=>{page=0;if(id==='mode'){let admin=$('mode').value==='admin',food=$('mode').value==='food';$('levelwrap').style.display=admin?'block':'none';$('foodtypewrap').style.display=food?'block':'none';$('listtitle').textContent=admin?'搜索行政区':food?'搜索美食目的地':'搜索旅行灵感';$('export').style.display=admin?'block':'none';$('exportnote').style.display=admin?'block':'none';$('exporttravel').style.display=admin?'none':'block';document.querySelectorAll('[data-tab=1],[data-tab=2],[data-tab=3]').forEach(b=>b.style.display=admin?'':'none');tab='all';document.querySelectorAll('[data-tab]').forEach(t=>t.classList.toggle('active',t.dataset.tab==='all'))}updatePool();render()});$('search').oninput=()=>{page=0;render()};$('clear').onclick=()=>{$('search').value='';page=0;render()};$('prev').onclick=()=>{page--;render()};$('next').onclick=()=>{page++;render()};document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;page=0;document.querySelectorAll('[data-tab]').forEach(t=>t.classList.toggle('active',t===b));render()});
