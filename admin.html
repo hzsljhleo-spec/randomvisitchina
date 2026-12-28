@@ -1,27 +1,657 @@
+
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>区县资料库管理后台</title>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>全国区县资料库管理后台</title>
 <style>
-:root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#182433;background:#f3f6fa}*{box-sizing:border-box}body{max-width:1100px;margin:0 auto;padding:24px}h1{margin:0 0 8px}.muted{color:#617084;font-size:14px}.card{background:#fff;border:1px solid #dbe3ed;border-radius:14px;padding:18px;margin:16px 0;box-shadow:0 4px 18px #1a35500b}label{display:block;font-weight:650;margin:12px 0 6px}input,textarea,button{font:inherit}input,textarea{width:100%;border:1px solid #cbd5e1;border-radius:9px;padding:10px;background:white}textarea{min-height:120px;font-family:ui-monospace,monospace;font-size:13px}button{border:0;border-radius:9px;padding:10px 16px;background:#1769aa;color:#fff;font-weight:650;cursor:pointer;margin:8px 8px 0 0}button.secondary{background:#526477}button:disabled{opacity:.5;cursor:not-allowed}.row{display:grid;grid-template-columns:1fr 1fr;gap:16px}.status{white-space:pre-wrap;background:#f7fafc;border-radius:9px;padding:12px;margin-top:12px;font-size:13px}.candidate{border:1px solid #e2e8f0;border-radius:10px;padding:10px;margin:8px 0}.candidate b{display:block}.candidate small{color:#64748b}.warn{color:#9a4d00;background:#fff7e8;padding:10px;border-radius:8px}@media(max-width:700px){.row{grid-template-columns:1fr}body{padding:14px}}
-</style></head><body>
-<h1>全国区县美食与景点资料库</h1><p class="muted">管理后台 · 仅供站点管理员使用。候选 POI 不会自动展示给访客，必须核实并审核发布。</p>
-<div class="card"><label for="token">后台管理令牌 ADMIN_TOKEN</label><input id="token" type="password" autocomplete="off" placeholder="粘贴 Netlify 环境变量中的 ADMIN_TOKEN"><p class="muted">令牌只保存在当前页面内存中，不写入浏览器存储。请勿在公共电脑使用。</p><button id="health" class="secondary">检查服务状态</button><button id="coverage" class="secondary">查看覆盖率</button><div id="topstatus" class="status">等待连接…</div></div>
-<div class="card"><h2>1. 批量采集区县候选资料</h2><p class="muted">每批最多 25 个六位区县 adcode。每个区县会分别检索地方美食／特色小吃和旅游景点／风景名胜。建议先用 5–10 个区县测试，再扩大批次。</p><label for="codes">区县 adcode（每行一个，也可用逗号分隔）</label><textarea id="codes" placeholder="例如：\n330106\n330108\n330110"></textarea><button id="start">开始后台采集</button><div id="jobstatus" class="status">尚未启动任务。</div></div>
-<div class="card"><h2>2. 查看某个区县的候选资料</h2><label for="adcode">区县 adcode</label><input id="adcode" inputmode="numeric" maxlength="6" placeholder="例如 330106"><button id="loadCandidate">读取候选资料</button><div id="candidateResult" class="status">尚未读取。</div></div>
-<div class="card"><h2>3. 审核并发布区县推荐</h2><p class="warn">发布前请逐条核对：美食是否确为当地特色、景点是否位于该区县内、来源链接是否能支持推荐。每类至少 3 条。不要把普通餐饮商户直接写成地方特色菜。</p><div class="row"><div><label for="districtName">区县名称</label><input id="districtName" placeholder="如：西湖区"><label for="cityName">所属市</label><input id="cityName" placeholder="如：杭州市"></div><div><label for="approvalAdcode">六位 adcode</label><input id="approvalAdcode" maxlength="6" placeholder="330106"><label for="verificationNote">核实备注</label><input id="verificationNote" value="已核对行政区归属、地方代表性及来源链接"></div></div><label for="foods">美食 JSON（每条必须有 name、source、sourceUrl）</label><textarea id="foods">[
-  {"name":"当地特色美食1","source":"地方文旅/非遗/权威媒体","sourceUrl":"https://example.com/source-1"},
-  {"name":"当地特色美食2","source":"地方文旅/非遗/权威媒体","sourceUrl":"https://example.com/source-2"},
-  {"name":"当地特色美食3","source":"地方文旅/非遗/权威媒体","sourceUrl":"https://example.com/source-3"}
-]</textarea><label for="sites">景点 JSON（每条必须有 name、source、sourceUrl）</label><textarea id="sites">[
-  {"name":"区内代表景点1","source":"景区官网/地方文旅部门","sourceUrl":"https://example.com/site-1"},
-  {"name":"区内代表景点2","source":"景区官网/地方文旅部门","sourceUrl":"https://example.com/site-2"},
-  {"name":"区内代表景点3","source":"景区官网/地方文旅部门","sourceUrl":"https://example.com/site-3"}
-]</textarea><button id="publish">审核通过并发布</button><div id="publishStatus" class="status">尚未发布。</div></div>
+:root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#182433;background:#f3f6fa}
+*{box-sizing:border-box}
+body{max-width:1200px;margin:0 auto;padding:22px}
+h1{margin:0 0 8px}
+h2{font-size:19px;margin:0 0 12px}
+.muted{color:#64748b;font-size:13px}
+.card{background:#fff;border:1px solid #dbe3ed;border-radius:14px;padding:18px;margin:16px 0}
+label{display:block;font-weight:650;margin:10px 0 5px}
+input,select,textarea,button{font:inherit}
+input,select,textarea{width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:9px;background:white}
+textarea{min-height:90px;font-family:monospace;font-size:13px}
+button{border:0;border-radius:8px;padding:9px 15px;background:#1769aa;color:white;font-weight:650;cursor:pointer;margin:7px 7px 0 0}
+button.secondary{background:#526477}
+button.danger{background:#a33b35}
+button:disabled{opacity:.5;cursor:not-allowed}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.status{white-space:pre-wrap;background:#f7fafc;border-radius:8px;padding:12px;margin-top:12px;font-size:13px;overflow-wrap:anywhere}
+.warn{background:#fff7e8;color:#875000;padding:10px;border-radius:8px;font-size:13px;margin:10px 0}
+.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}
+.toolbar button{margin:0}
+.candidate{border:1px solid #dbe3ed;border-radius:10px;padding:12px;margin:9px 0}
+.candidate-top{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center}
+.candidate-top input[type=checkbox]{width:19px;height:19px}
+.candidate-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.candidate-fields .wide{grid-column:1/-1}
+.candidate small{color:#64748b}
+.pill{display:inline-block;border-radius:20px;padding:3px 9px;font-size:12px;background:#e8eef5;color:#334155}
+.pill.good{background:#e4f5e9;color:#176534}
+.pill.warnpill{background:#fff1d6;color:#875000}
+.pill.bad{background:#fde8e7;color:#9b2924}
+.section-title{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.count{font-size:13px;color:#526477}
+@media(max-width:700px){
+body{padding:12px}
+.row,.candidate-fields{grid-template-columns:1fr}
+.candidate-fields .wide{grid-column:auto}
+.candidate-top{grid-template-columns:auto 1fr}
+}
+</style>
+</head>
+<body>
+
+<h1>全国区县美食与景点资料库</h1>
+<p class="muted">管理员后台 · 候选数据采集后，先由 AI 初筛，再由管理员确认发布。</p>
+
+<div class="card">
+<h2>管理员登录与服务状态</h2>
+<label for="token">ADMIN_TOKEN</label>
+<input id="token" type="password" autocomplete="off" placeholder="输入 Netlify 环境变量中的 ADMIN_TOKEN">
+<p class="muted">令牌只保存在当前页面内存中，不会写入浏览器存储。不要把令牌发给任何人。</p>
+<div class="toolbar">
+<button id="health" class="secondary">检查服务状态</button>
+<button id="coverage" class="secondary">查看资料覆盖率</button>
+</div>
+<div id="topstatus" class="status">请先输入管理员令牌，再检查服务状态。</div>
+</div>
+
+<div class="card">
+<h2>1. 批量采集区县候选资料</h2>
+<p class="muted">每批最多25个六位 adcode。采集只获取候选资料，不会自动发布。</p>
+<label for="codes">区县 adcode（每行一个，也可用逗号分隔）</label>
+<textarea id="codes" placeholder="330106&#10;330108&#10;330110"></textarea>
+<button id="start">开始后台采集</button>
+<div id="jobstatus" class="status">尚未启动任务。</div>
+</div>
+
+<div class="card">
+<h2>2. 读取区县候选资料并运行 AI 审核</h2>
+<label for="adcode">区县 adcode</label>
+<input id="adcode" inputmode="numeric" maxlength="6" placeholder="例如 330106">
+<div class="toolbar">
+<button id="loadCandidate">读取候选资料</button>
+<button id="reviewFood" class="secondary" disabled>AI 审核全部美食</button>
+<button id="reviewSite" class="secondary" disabled>AI 审核全部景点</button>
+<button id="reviewBoth" disabled>依次审核美食和景点</button>
+</div>
+<div id="candidateStatus" class="status">请输入 adcode 并读取候选资料。</div>
+<div id="reviewStatus" class="status">AI 审核尚未开始。</div>
+</div>
+
+<div class="card">
+<h2>3. 检查 AI 审核结果并选择发布资料</h2>
+<div class="warn">
+AI 审核属于初步筛选，不等于实地核实。AI 判定拒绝的记录不能发布；需要人工复核的记录，必须填写人工确认理由。当地特色美食必须额外填写人工核实理由。请检查行政区归属、名称、地址和重复项。
+</div>
+
+<div class="row">
+<div>
+<label for="districtName">区县名称</label>
+<input id="districtName" placeholder="例如：西湖区">
+</div>
+<div>
+<label for="cityName">所属市</label>
+<input id="cityName" placeholder="例如：杭州市">
+</div>
+</div>
+
+<label for="approvalAdcode">六位 adcode</label>
+<input id="approvalAdcode" maxlength="6" placeholder="330106">
+
+<label for="verificationNote">本次发布备注</label>
+<input id="verificationNote" value="经 AI 初筛，并由管理员确认发布">
+
+<div class="section-title">
+<h2>美食审核结果</h2>
+<span id="foodCount" class="count">尚未读取</span>
+</div>
+<div class="toolbar">
+<button class="secondary" id="selectFoods">选择所有可发布美食</button>
+<button class="secondary" id="clearFoods">取消美食选择</button>
+</div>
+<div id="foodsList"></div>
+
+<div class="section-title">
+<h2>景点审核结果</h2>
+<span id="siteCount" class="count">尚未读取</span>
+</div>
+<div class="toolbar">
+<button class="secondary" id="selectSites">选择所有可发布景点</button>
+<button class="secondary" id="clearSites">取消景点选择</button>
+</div>
+<div id="sitesList"></div>
+
+<button id="publish" disabled>确认发布所选资料</button>
+<div id="publishStatus" class="status">尚未发布。</div>
+</div>
+
 <script>
-const $=id=>document.getElementById(id);const token=()=> $('token').value.trim();const headers=()=>({'authorization':'Bearer '+token(),'content-type':'application/json'});const show=(id,v)=>$(id).textContent=typeof v==='string'?v:JSON.stringify(v,null,2);
-async function api(url,opts={}){const r=await fetch(url,{...opts,headers:{...headers(),...(opts.headers||{})}});let d={};try{d=await r.json()}catch{}if(!r.ok)throw new Error(d.error||`HTTP ${r.status}`);return d}
-$('health').onclick=async()=>{try{const d=await fetch('/api/health').then(r=>r.json());show('topstatus',d)}catch(e){show('topstatus',e.message)}};
-$('coverage').onclick=async()=>{try{show('topstatus',await api('/api/admin/coverage'))}catch(e){show('topstatus',e.message)}};
-$('start').onclick=async()=>{const adcodes=[...new Set($('codes').value.split(/[\s,，;；]+/).map(x=>x.trim()).filter(Boolean))];if(!adcodes.length)return show('jobstatus','请先输入区县 adcode');if(adcodes.length>25)return show('jobstatus','每批最多25个，请拆分批次');const jobId='job-'+crypto.randomUUID();try{const r=await fetch('/.netlify/functions/sync-batch-background',{method:'POST',headers:headers(),body:JSON.stringify({jobId,adcodes})});if(!r.ok){let d={};try{d=await r.json()}catch{}throw new Error(d.error||`HTTP ${r.status}`)}show('jobstatus',`任务已提交：${jobId}\n区县数：${adcodes.length}\n后台正在采集，页面保持打开即可查看进度。`);const poll=async()=>{try{const d=await api('/api/admin/job?jobId='+encodeURIComponent(jobId));show('jobstatus',d);if(d.status==='running')setTimeout(poll,5000)}catch(e){show('jobstatus',e.message)}};setTimeout(poll,3000)}catch(e){show('jobstatus',e.message)}};
-$('loadCandidate').onclick=async()=>{const code=$('adcode').value.trim();try{const d=await api('/api/admin/candidates?adcode='+encodeURIComponent(code));$('approvalAdcode').value=code;$('districtName').value=d.name||'';show('candidateResult',d);const foods=(d.foodCandidates||[]).slice(0,12).map(x=>`${x.name}｜${x.district||''}｜${x.address||''}｜${x.tag||''}｜评分:${x.rating||'无'}`).join('\n');const sites=(d.siteCandidates||[]).slice(0,12).map(x=>`${x.name}｜${x.district||''}｜${x.address||''}`).join('\n');$('candidateResult').textContent='【美食候选】\n'+foods+'\n\n【景点候选】\n'+sites+'\n\n完整 JSON 已在后台存储，可通过 API 获取。请自行补充权威来源链接后再发布。'}catch(e){show('candidateResult',e.message)}};
-$('publish').onclick=async()=>{try{const body={adcode:$('approvalAdcode').value.trim(),districtName:$('districtName').value.trim(),cityName:$('cityName').value.trim(),verificationNote:$('verificationNote').value.trim(),foods:JSON.parse($('foods').value),sites:JSON.parse($('sites').value)};show('publishStatus',await api('/api/admin/approve',{method:'POST',body:JSON.stringify(body)}))}catch(e){show('publishStatus',e.message)}};
-</script></body></html>
+const $=id=>document.getElementById(id);
+const token=()=>$('token').value.trim();
+const headers=()=>({
+  'authorization':'Bearer '+token(),
+  'content-type':'application/json'
+});
+
+const show=(id,v)=>{
+  $(id).textContent=typeof v==='string'?v:JSON.stringify(v,null,2);
+};
+
+let candidateData=null;
+let foodReview=null;
+let attractionReview=null;
+let foods=[];
+let sites=[];
+
+const FOOD_CATEGORIES=[
+  '火锅','烧烤','面食','地方小吃',
+  '海鲜','早茶','甜品糕点','其他'
+];
+
+const SITE_CATEGORIES=[
+  '自然景观','历史文化','宗教文化',
+  '城市休闲','博物馆/文化场馆'
+];
+
+async function api(url,opts={}){
+  const r=await fetch(url,{
+    ...opts,
+    headers:{...headers(),...(opts.headers||{})}
+  });
+
+  let d={};
+  try{d=await r.json();}catch{}
+
+  if(!r.ok)throw new Error(d.error||`HTTP ${r.status}`);
+  return d;
+}
+
+function escapeText(s){
+  return String(s??'').replace(/[&<>"']/g,c=>({
+    '&':'&amp;',
+    '<':'&lt;',
+    '>':'&gt;',
+    '"':'&quot;',
+    "'":'&#39;'
+  }[c]));
+}
+
+function decisionInfo(decision){
+  if(decision==='auto_approve')return ['AI建议通过','good'];
+  if(decision==='reject')return ['AI建议拒绝','bad'];
+  return ['需要人工复核','warnpill'];
+}
+
+function makeReviewItem(entry,kind){
+  const o=entry.original||{};
+  const r=entry.review||{};
+
+  const cats=kind==='food'?FOOD_CATEGORIES:SITE_CATEGORIES;
+  const allowed=kind==='food'
+    ?['local_specialty','local_restaurant']
+    :['scenic_spot','cultural_site'];
+
+  return {
+    id:String(o.id||r.id||''),
+    originalName:String(o.name||''),
+    name:String(r.normalizedName||o.name||''),
+    address:String(o.address||''),
+    rating:o.rating??'',
+    category:cats.includes(r.category)?r.category:'',
+    recommendationType:allowed.includes(r.recommendationType)
+      ?r.recommendationType:'',
+    description:String(r.description||o.description||o.tag||'').slice(0,1000),
+    note:'',
+    decision:String(r.decision||'manual'),
+    score:Number(r.score||0),
+    reason:String(r.reason||'AI 未提供原因'),
+    selected:r.decision==='auto_approve',
+    manualOverrideReason:'',
+    kind
+  };
+}
+
+function optionsHtml(values,selected,placeholder){
+  return `<option value="">${placeholder}</option>`+
+    values.map(v=>
+      `<option value="${escapeText(v)}" ${v===selected?'selected':''}>${escapeText(v)}</option>`
+    ).join('');
+}
+
+function renderList(kind){
+  const items=kind==='food'?foods:sites;
+  const target=$(kind==='food'?'foodsList':'sitesList');
+
+  target.innerHTML='';
+
+  const cats=kind==='food'?FOOD_CATEGORIES:SITE_CATEGORIES;
+
+  const types=kind==='food'
+    ?[
+      ['local_specialty','当地特色美食'],
+      ['local_restaurant','普通餐饮体验']
+    ]
+    :[
+      ['scenic_spot','自然景点'],
+      ['cultural_site','文化景点']
+    ];
+
+  items.forEach((item,index)=>{
+    const [decisionLabel,decisionClass]=decisionInfo(item.decision);
+    const box=document.createElement('div');
+    box.className='candidate';
+
+    const canSelect=item.decision!=='reject';
+
+    box.innerHTML=`
+      <div class="candidate-top">
+        <input type="checkbox" ${item.selected&&canSelect?'checked':''} ${!canSelect?'disabled':''} aria-label="选择发布">
+        <strong>${escapeText(item.name||item.originalName||'未命名')}</strong>
+        <span class="pill ${decisionClass}">${decisionLabel} · ${item.score}分</span>
+      </div>
+      <small>原始名称：${escapeText(item.originalName)}　|　ID：${escapeText(item.id)}</small>
+      <p class="muted">AI意见：${escapeText(item.reason)}</p>
+      <div class="candidate-fields">
+        <label>资料分类
+          <select class="category">${optionsHtml(cats,item.category,'请选择分类')}</select>
+        </label>
+        <label>推荐性质
+          <select class="rtype">
+            ${types.map(([v,t])=>
+              `<option value="${v}" ${item.recommendationType===v?'selected':''}>${t}</option>`
+            ).join('')}
+          </select>
+        </label>
+        <label class="wide">地址
+          <input class="address" value="${escapeText(item.address)}" readonly>
+        </label>
+        <label class="wide">推荐描述
+          <textarea class="description">${escapeText(item.description)}</textarea>
+        </label>
+        <label class="wide">发布备注
+          <input class="note" value="${escapeText(item.note)}" placeholder="可留空">
+        </label>
+        <label class="wide">人工确认理由（AI建议人工复核、或当地特色美食时必填，至少5个字）
+          <textarea class="manual" placeholder="请填写你核实该资料的依据">${escapeText(item.manualOverrideReason)}</textarea>
+        </label>
+      </div>`;
+
+    const check=box.querySelector('input[type="checkbox"]');
+
+    check.addEventListener('change',()=>{
+      item.selected=check.checked;
+      updateCount(kind);
+    });
+
+    box.querySelector('.category').addEventListener('change',e=>{
+      item.category=e.target.value;
+    });
+
+    box.querySelector('.rtype').addEventListener('change',e=>{
+      item.recommendationType=e.target.value;
+    });
+
+    box.querySelector('.description').addEventListener('input',e=>{
+      item.description=e.target.value;
+    });
+
+    box.querySelector('.note').addEventListener('input',e=>{
+      item.note=e.target.value;
+    });
+
+    box.querySelector('.manual').addEventListener('input',e=>{
+      item.manualOverrideReason=e.target.value;
+    });
+
+    target.append(box);
+  });
+
+  updateCount(kind);
+}
+
+function updateCount(kind){
+  const items=kind==='food'?foods:sites;
+  const n=items.filter(x=>x.selected).length;
+
+  $(kind==='food'?'foodCount':'siteCount').textContent=
+    `已选择 ${n} 条 / 审核结果 ${items.length} 条`;
+}
+
+function setReviewButtons(enabled){
+  ['reviewFood','reviewSite','reviewBoth'].forEach(id=>{
+    $(id).disabled=!enabled;
+  });
+}
+
+async function runReview(kind){
+  const code=$('adcode').value.trim();
+  const label=kind==='food'?'美食':'景点';
+
+  const list=kind==='food'
+    ?(candidateData?.foodCandidates||[])
+    :(candidateData?.siteCandidates||[]);
+
+  if(!list.length){
+    show('reviewStatus',`${label}候选资料为空，跳过。`);
+    return null;
+  }
+
+  let reviewId='';
+  const total=list.length;
+
+  show('reviewStatus',
+    `正在审核${label}：共 ${total} 条，每批最多8条。请保持页面打开。`
+  );
+
+  for(let offset=0;offset<total;offset+=8){
+    const body={
+      adcode:code,
+      type:kind==='food'?'food':'attraction',
+      offset
+    };
+
+    if(reviewId)body.reviewId=reviewId;
+
+    const result=await api('/api/admin/ai-review',{
+      method:'POST',
+      body:JSON.stringify(body)
+    });
+
+    reviewId=result.reviewId||reviewId;
+
+    show('reviewStatus',
+      `${label}审核进度：${Math.min(offset+result.batchCount,total)}/${total}\n`+
+      `AI自动建议通过：${result.summary?.autoApprove??0}\n`+
+      `需要人工复核：${result.summary?.manual??0}\n`+
+      `拒绝：${result.summary?.reject??0}`
+    );
+  }
+
+  const saved=await api(
+    `/api/admin/ai-review?adcode=${encodeURIComponent(code)}&type=${kind==='food'?'food':'attraction'}`
+  );
+
+  const mapped=(saved.items||[]).map(x=>makeReviewItem(x,kind));
+
+  if(kind==='food'){
+    foodReview=saved;
+    foods=mapped;
+    renderList('food');
+  }else{
+    attractionReview=saved;
+    sites=mapped;
+    renderList('site');
+  }
+
+  return saved;
+}
+
+$('health').onclick=async()=>{
+  try{
+    show('topstatus',await fetch('/api/health').then(r=>r.json()));
+  }catch(e){
+    show('topstatus',e.message);
+  }
+};
+
+$('coverage').onclick=async()=>{
+  try{
+    show('topstatus',await api('/api/admin/coverage'));
+  }catch(e){
+    show('topstatus',e.message);
+  }
+};
+
+$('start').onclick=async()=>{
+  const adcodes=[
+    ...new Set(
+      $('codes').value
+        .split(/[\s,，;；]+/)
+        .map(x=>x.trim())
+        .filter(Boolean)
+    )
+  ];
+
+  if(!adcodes.length)return show('jobstatus','请先输入区县 adcode');
+  if(adcodes.length>25)return show('jobstatus','每批最多25个，请拆分批次');
+  if(adcodes.some(x=>!/^\d{6}$/.test(x))){
+    return show('jobstatus','所有 adcode 必须是六位数字');
+  }
+
+  const jobId='job-'+crypto.randomUUID();
+
+  $('start').disabled=true;
+
+  try{
+    const r=await fetch('/.netlify/functions/sync-batch-background',{
+      method:'POST',
+      headers:headers(),
+      body:JSON.stringify({jobId,adcodes})
+    });
+
+    let d={};
+    try{d=await r.json();}catch{}
+
+    if(!r.ok)throw new Error(d.error||`HTTP ${r.status}`);
+
+    show('jobstatus',
+      `采集任务已提交：${jobId}\n区县数量：${adcodes.length}\n正在查询任务状态…`
+    );
+
+    const poll=async()=>{
+      try{
+        const result=await api('/api/admin/job?jobId='+encodeURIComponent(jobId));
+        show('jobstatus',result);
+
+        if(result.status==='running'||result.status==='pending'){
+          setTimeout(poll,5000);
+        }
+      }catch(e){
+        show('jobstatus',e.message);
+      }
+    };
+
+    setTimeout(poll,3000);
+
+  }catch(e){
+    show('jobstatus',e.message);
+  }finally{
+    $('start').disabled=false;
+  }
+};
+
+$('loadCandidate').onclick=async()=>{
+  const code=$('adcode').value.trim();
+
+  if(!/^\d{6}$/.test(code)){
+    return show('candidateStatus','请输入六位 adcode');
+  }
+
+  $('loadCandidate').disabled=true;
+  setReviewButtons(false);
+
+  try{
+    const d=await api(
+      '/api/admin/candidates?adcode='+encodeURIComponent(code)
+    );
+
+    candidateData=d;
+    $('approvalAdcode').value=code;
+    $('districtName').value=d.districtName||d.name||'';
+    $('cityName').value=d.cityName||'';
+
+    foods=[];
+    sites=[];
+    foodReview=null;
+    attractionReview=null;
+
+    $('foodsList').innerHTML='';
+    $('sitesList').innerHTML='';
+
+    $('foodCount').textContent=
+      `候选 ${d.foodCandidates?.length||0} 条，尚未 AI 审核`;
+
+    $('siteCount').textContent=
+      `候选 ${d.siteCandidates?.length||0} 条，尚未 AI 审核`;
+
+    setReviewButtons(true);
+
+    show('candidateStatus',
+      `读取成功：${$('districtName').value||code}\n`+
+      `美食候选：${d.foodCandidates?.length||0} 条\n`+
+      `景点候选：${d.siteCandidates?.length||0} 条\n`+
+      `下一步点击 AI 审核按钮。`
+    );
+
+    show('reviewStatus','候选资料已加载，尚未运行 AI 审核。');
+
+  }catch(e){
+    show('candidateStatus',e.message);
+  }finally{
+    $('loadCandidate').disabled=false;
+  }
+};
+
+$('reviewFood').onclick=async()=>{
+  try{
+    $('reviewFood').disabled=true;
+    await runReview('food');
+  }catch(e){
+    show('reviewStatus','美食 AI 审核失败：'+e.message);
+  }finally{
+    $('reviewFood').disabled=false;
+  }
+};
+
+$('reviewSite').onclick=async()=>{
+  try{
+    $('reviewSite').disabled=true;
+    await runReview('attraction');
+  }catch(e){
+    show('reviewStatus','景点 AI 审核失败：'+e.message);
+  }finally{
+    $('reviewSite').disabled=false;
+  }
+};
+
+$('reviewBoth').onclick=async()=>{
+  $('reviewBoth').disabled=true;
+  $('reviewFood').disabled=true;
+  $('reviewSite').disabled=true;
+
+  try{
+    await runReview('food');
+    await runReview('attraction');
+
+    show('reviewStatus',
+      '美食和景点 AI 审核均已完成。请检查下方结果后再发布。'
+    );
+
+  }catch(e){
+    show('reviewStatus',
+      '审核中断：'+e.message+'。可单独点击对应审核按钮重试。'
+    );
+  }finally{
+    $('reviewBoth').disabled=false;
+    $('reviewFood').disabled=false;
+    $('reviewSite').disabled=false;
+  }
+};
+
+$('selectFoods').onclick=()=>{
+  foods.forEach(x=>x.selected=x.decision!=='reject');
+  renderList('food');
+};
+
+$('clearFoods').onclick=()=>{
+  foods.forEach(x=>x.selected=false);
+  renderList('food');
+};
+
+$('selectSites').onclick=()=>{
+  sites.forEach(x=>x.selected=x.decision!=='reject');
+  renderList('site');
+};
+
+$('clearSites').onclick=()=>{
+  sites.forEach(x=>x.selected=false);
+  renderList('site');
+};
+
+$('publish').onclick=async()=>{
+  try{
+    const adcode=$('approvalAdcode').value.trim();
+
+    if(!/^\d{6}$/.test(adcode)){
+      throw new Error('请输入六位 adcode');
+    }
+
+    if(!foodReview||!attractionReview){
+      throw new Error('请先完成美食和景点 AI 审核');
+    }
+
+    const selectedFoods=foods.filter(x=>x.selected);
+    const selectedSites=sites.filter(x=>x.selected);
+
+    if(selectedFoods.length<3||selectedSites.length<3){
+      throw new Error('美食和景点都至少选择3条');
+    }
+
+    const convert=x=>({
+      id:x.id,
+      category:x.category,
+      recommendationType:x.recommendationType,
+      description:x.description,
+      note:x.note,
+      manualOverrideReason:x.manualOverrideReason
+    });
+
+    const body={
+      adcode,
+      districtName:$('districtName').value.trim(),
+      cityName:$('cityName').value.trim(),
+      verificationNote:$('verificationNote').value.trim(),
+      foodReviewId:foodReview.reviewId,
+      attractionReviewId:attractionReview.reviewId,
+      foods:selectedFoods.map(convert),
+      sites:selectedSites.map(convert)
+    };
+
+    if(!body.districtName||!body.cityName){
+      throw new Error('请填写区县名称和所属市');
+    }
+
+    if(!confirm(
+      `即将发布 ${body.districtName}：\n`+
+      `美食 ${body.foods.length} 条\n`+
+      `景点 ${body.sites.length} 条\n\n`+
+      `请确认已检查 AI 结果和人工复核理由。`
+    ))return;
+
+    $('publish').disabled=true;
+    show('publishStatus','正在验证审核记录并发布…');
+
+    const result=await api('/api/admin/approve',{
+      method:'POST',
+      body:JSON.stringify(body)
+    });
+
+    show('publishStatus',result);
+
+  }catch(e){
+    show('publishStatus','发布失败：'+e.message);
+  }finally{
+    $('publish').disabled=false;
+  }
+};
+</script>
+</body>
+</html>
